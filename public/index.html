@@ -37,17 +37,16 @@
 
   <!-- SCREEN 2: The library (shown when a user is logged in) -->
   <section id="appView" hidden>
-    <header class="top no-print">
+    <header class="top">
       <div class="disc"></div>
       <h1><span id="who"></span>’s library</h1>
       <button id="logoutBtn">Log out</button>
     </header>
 
-    <!-- Main tabs: Library, Search, Report -->
-    <div id="nav" class="tabs no-print" role="tablist">
+    <!-- Main tabs: Library and Search -->
+    <div id="nav" class="tabs" role="tablist">
       <button data-tab="library" role="tab" aria-selected="true">Library</button>
       <button data-tab="search" role="tab" aria-selected="false">Search</button>
-      <button data-tab="report" role="tab" aria-selected="false">Report</button>
     </div>
 
     <!-- TAB 1: Library = add / edit form + the list of all songs -->
@@ -77,7 +76,7 @@
       </div>
 
       <div class="panel">
-        <h2>All songs (A–Z)</h2>
+        <h2>All songs</h2>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Play</th><th>Title</th><th>Artist</th><th>Album</th><th>Genre</th><th></th></tr></thead>
@@ -106,24 +105,11 @@
         <p id="searchEmpty" class="empty" hidden></p>
       </div>
     </div>
-
-    <!-- TAB 3: Report = all songs A-Z, grouped by genre (can be printed) -->
-    <div id="view-report" hidden>
-      <div class="panel">
-        <div class="row" style="margin-top:0">
-          <h2 style="margin:0;flex:1">Songs by genre (A–Z)</h2>
-          <button id="printBtn" class="no-print">Print report</button>
-        </div>
-        <p id="reportTotal" class="hint"></p>
-        <div id="reportBody"></div>
-        <p id="reportEmpty" class="empty" hidden>No songs yet. Add songs in the Library tab.</p>
-      </div>
-    </div>
   </section>
 </div>
 
 <!-- Player bar fixed at the bottom of the screen -->
-<div id="player" class="player no-print" hidden>
+<div id="player" class="player" hidden>
   <div class="now"><strong id="nowTitle"></strong><span id="nowArtist"></span></div>
   <audio id="audio" controls></audio>
   <button id="closePlayer">Close</button>
