@@ -1,39 +1,43 @@
-# Personal Music Library (Web System) - MySQL version
+# Personal Music Library (Web System) - Supabase version
 
-A record system with a graphical interface that runs in your browser. Users sign up, log in, and manage their own songs (title, artist, album, genre, audio file). Built with **Node.js + MySQL**.
+A record system with a graphical interface that runs in your browser. Users sign up, log in, and manage their own songs (title, artist, album, genre, audio file). Built with **Node.js + Supabase (PostgreSQL)**.
 
 ## Requirements
 
 1. **Node.js 18 or newer** (check with `node --version`)
-2. **MySQL or MariaDB running** (for example XAMPP's MySQL, or MySQL Server from MySQL Installer)
+2. A free **Supabase project** (https://supabase.com)
 
-You do **not** need Apache or phpMyAdmin to run the project. Only MySQL must be running.
+## Set up Supabase
+
+1. In Supabase, create a new project and remember the **database password** you choose.
+2. Open the project and click **Connect** at the top. Copy the **Session pooler** connection string. It looks like:
+   `postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-0-xx.pooler.supabase.com:5432/postgres`
+3. Replace `[YOUR-PASSWORD]` with your database password. (If the password has special characters like `@` or `#`, URL-encode them, e.g. `@` becomes `%40`.)
 
 ## Run it
 
-1. Start MySQL (in XAMPP: click **Start** next to MySQL until it turns green).
-2. Open `db.js` and check the settings at the top. The defaults are user `root` with an empty password (XAMPP). If your MySQL has a password, put it in `db.js`, or set it in PowerShell first:
+1. Set the connection string. In PowerShell:
    ```powershell
-   $env:DB_PASSWORD="your-password"
+   $env:DATABASE_URL="postgresql://postgres.abcdefgh:your-password@aws-0-xx.pooler.supabase.com:5432/postgres"
    ```
-3. In the project folder, install the one package (only needed once):
+   On Mac/Linux: `export DATABASE_URL="..."`
+2. In the project folder, install the package (only needed once):
    ```bash
    npm install
    ```
-4. Start the server:
+3. Start the server:
    ```bash
    node server.js
    ```
-5. Open **http://localhost:3000**.
+4. Open **http://localhost:3000**.
 
-The database `music_library` and its tables are created automatically from `schema.sql` the first time you run it. You can also run `schema.sql` yourself in MySQL Workbench or phpMyAdmin.
+The tables are created automatically from `schema.sql` the first time you run it. You can also paste `schema.sql` into the Supabase **SQL Editor** and click Run. Your data appears under **Table Editor** in the dashboard.
 
 ## What you can do
 
 - **Sign up**, log in, log out (passwords are stored as salted hashes)
 - **Library tab:** add, edit and delete songs, upload audio, play songs in the player bar
 - **Search tab:** search by title, artist or album, and filter by genre
-- **Report tab:** all songs sorted A-Z by title and grouped by genre, with a Print button
 - **No duplicates:** the same title by the same artist cannot be saved twice
 - Each user only sees their own songs
 
@@ -54,18 +58,20 @@ The database `music_library` and its tables are created automatically from `sche
 | `public/style.css` | The design |
 | `public/app.js` | What the page does in the browser |
 | `server.js` | The web server: routes, logins, audio upload and streaming |
-| `db.js` | The database: every SQL statement lives here, plus the MySQL settings |
+| `db.js` | The database: every SQL statement lives here, plus the Supabase connection |
 | `schema.sql` | The database and table definitions |
-| `package.json` | Lists the one package needed (`mysql2`) |
+| `package.json` | Lists the one package needed (`pg`) |
 | `uploads/` | Uploaded audio files (created on first run) |
 
 ## Troubleshooting
 
-- **"Could not connect to MySQL: connect ECONNREFUSED"**: MySQL is not running. Start it in XAMPP.
-- **"Access denied for user 'root'"**: the password in `db.js` is wrong.
-- **Two MySQLs installed (XAMPP and MySQL Server)**: both want port 3306. Stop one of them.
+- **"DATABASE_URL is not set"**: set the environment variable in the same terminal where you run `node server.js`.
+- **"password authentication failed"**: the password in the connection string is wrong. You can reset it in Supabase under Project Settings > Database.
+- **"getaddrinfo ENOTFOUND" or timeouts**: use the **Session pooler** string (not "Direct connection"), which works on every network.
 - **Blank page**: `index.html`, `app.js` and `style.css` must be inside the `public` folder.
 
 ## Note
 
 Login sessions are kept in memory, so everyone is logged out when the server restarts.
+
+Uploaded audio files are still saved in the local `uploads/` folder, not in Supabase. Row Level Security is turned on for all tables so Supabase's public API cannot read them; only this server (which connects directly) can.
