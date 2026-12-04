@@ -1,13 +1,13 @@
 // app.js - what the page does in the browser.
 // It talks to server.js through fetch() calls to /api/..., and draws the
-// results on the page: sign up / login, the Library, Search and Report tabs,
+// results on the page: sign up / login, the Library and Search tabs,
 // song add / edit / delete, audio upload, and the music player.
 
 const $ = (id) => document.getElementById(id); // short helper: $("saveBtn") finds the element with that id
 
 // ---------- State (values the page remembers while it is open) ----------
 let authMode = "login";   // which form is showing: "login" or "register"
-let tab = "library";      // which main tab is open: "library", "search" or "report"
+let tab = "library";      // which main tab is open: "library" or "search"
 let editingId = null;     // id of the song being edited, or null when adding a new song
 let playingId = null;     // id of the song loaded in the player bar
 const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
@@ -73,11 +73,11 @@ $("logoutBtn").onclick = async () => {
 
 /* ---------- Tabs ---------- */
 
-// Opens one of the main tabs (library, search or report) and loads its data.
+// Opens one of the main tabs (library or search) and loads its data.
 function showTab(name) {
   tab = name;
   document.querySelectorAll("#nav button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
-  ["library", "search", "report"].forEach((t) => ($("view-" + t).hidden = t !== name));
+  ["library", "search"].forEach((t) => ($("view-" + t).hidden = t !== name));
   refresh();
 }
 document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
@@ -88,7 +88,7 @@ async function refresh() {
     if (tab === "library") {
       const data = await api("/api/songs");
       renderTable($("songRows"), data.songs, $("libEmpty"), "Your library is empty. Add your first song above.");
-    } else if (tab === "search") {
+    } else {
       const q = encodeURIComponent($("search").value);
       const g = encodeURIComponent($("genreFilter").value);
       const data = await api(`/api/songs?q=${q}&genre=${g}`);
@@ -96,9 +96,6 @@ async function refresh() {
       const filtering = $("search").value || $("genreFilter").value;
       renderTable($("searchRows"), data.songs, $("searchEmpty"),
         filtering ? "No songs match your search." : "Your library is empty. Add songs in the Library tab.");
-    } else {
-      const data = await api("/api/report");
-      renderReport(data.songs);
     }
   } catch (e) { if (e.status === 401) showAuth(); } // session expired: go back to the login screen
 }
@@ -161,45 +158,6 @@ function renderTable(tbody, list, emptyEl, emptyText) {
   emptyEl.hidden = list.length > 0;
   emptyEl.textContent = emptyText;
 }
-
-// Draws the Report tab: songs are already sorted by the server, so we only group them by genre.
-function renderReport(list) {
-  const box = $("reportBody");
-  box.replaceChildren();
-  $("reportEmpty").hidden = list.length > 0;
-  $("reportTotal").textContent = list.length ? `Total songs: ${list.length}` : "";
-
-  // A Map remembers the order we add to it, so the genres stay in the server's A-Z order.
-  const groups = new Map();
-  list.forEach((s) => {
-    const g = s.genre || "No genre";
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push(s);
-  });
-
-  // One heading and one small table per genre
-  groups.forEach((items, genre) => {
-    const h = document.createElement("h3");
-    h.textContent = `${genre} (${items.length})`;
-
-    const table = document.createElement("table");
-    table.className = "report-table";
-    table.innerHTML = "<thead><tr><th>Title</th><th>Artist</th><th>Album</th></tr></thead>";
-    const body = document.createElement("tbody");
-    items.forEach((s) => {
-      const tr = document.createElement("tr");
-      tr.append(cell(s.title, "title"), cell(s.artist), cell(s.album));
-      body.append(tr);
-    });
-    table.append(body);
-
-    const wrap = document.createElement("div");
-    wrap.className = "table-scroll";
-    wrap.append(table);
-    box.append(h, wrap);
-  });
-}
-$("printBtn").onclick = () => window.print();
 
 /* ---------- Add / edit / delete songs ---------- */
 
