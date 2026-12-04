@@ -73,7 +73,7 @@ button.link.danger { color: var(--danger); }
 .msg { color: var(--danger); font-size: .9rem; min-height: 1.3em; margin: 10px 0 0; } /* error text */
 .auth { max-width: 380px; margin: 8vh auto 0; }  /* the login box is narrow and centered */
 
-/* ---------- Tabs (login/sign up, and Library/Search/Report) ---------- */
+/* ---------- Tabs (login/sign up, and Library/Search) ---------- */
 .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
 .tabs button { flex: 1; }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -95,9 +95,6 @@ button.play { background: var(--accent); color: var(--accent-ink); border-color:
 .hint { display: block; color: var(--muted); font-size: .8rem; margin-top: 4px; }
 input[type="file"] { padding: 7px 8px; }
 
-/* ---------- Report tab ---------- */
-.report-table { min-width: 0; margin-bottom: 8px; }  /* report tables are narrower than the song table */
-
 /* ---------- Player bar (fixed at the bottom of the screen) ---------- */
 .player {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
@@ -111,11 +108,3 @@ input[type="file"] { padding: 7px 8px; }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 560px) { .filters { grid-template-columns: 1fr; } }
-
-/* ---------- Printing: only the report is printed, without buttons, tabs or the player ---------- */
-@media print {
-  .no-print { display: none !important; }
-  body { background: #fff; color: #000; }
-  .panel { border: 0; padding: 0; }
-  th, td { border-bottom: 1px solid #ccc; }
-}
