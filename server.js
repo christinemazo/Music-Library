@@ -1,8 +1,8 @@
 // server.js - the web server of the Personal Music Library.
 // It answers requests from the browser: serves the web page files, handles
 // sign up / login, song records, and audio upload / streaming.
-// All database work is done by db.js (MySQL).
-// Needs one npm package, mysql2: run "npm install" once (see README.md).
+// All database work is done by db.js (Supabase / PostgreSQL).
+// Needs one npm package, pg: run "npm install" once (see README.md).
 
 const fs = require("fs");
 const path = require("path");
@@ -50,8 +50,8 @@ function startSession(res, userId) {
 const clean = (v, max = 200) => String(v ?? "").trim().slice(0, max);
 
 // True if a database error came from the "no duplicates" rule (UNIQUE) in schema.sql.
-// MySQL reports it with the error code ER_DUP_ENTRY.
-const isDuplicate = (err) => Boolean(err) && err.code === "ER_DUP_ENTRY";
+// Postgres reports it with the error code 23505 (unique_violation).
+const isDuplicate = (err) => Boolean(err) && err.code === "23505";
 const DUPLICATE_MESSAGE = "That song (same title and artist) is already in your library.";
 
 // Sends a JSON answer back to the browser with a status code (200 = ok, 400 = bad input, ...).
@@ -278,11 +278,6 @@ async function handleApi(req, res, url) {
     return send(res, 200, await store.listSongs(userId, search, genre));
   }
 
-  // REPORT: all songs A-Z, grouped by genre.
-  if (route === "GET /api/report") {
-    return send(res, 200, { songs: await store.listReport(userId) });
-  }
-
   // CREATE: add a new song (title and artist are required, duplicates are refused).
   if (route === "POST /api/songs") {
     const s = songFields(body);
@@ -354,7 +349,7 @@ store
     });
   })
   .catch((err) => {
-    console.error("Could not connect to MySQL: " + err.message);
-    console.error("Check that MySQL is running and that the user/password in db.js are correct.");
+    console.error("Could not connect to Supabase: " + err.message);
+    console.error("Check that DATABASE_URL holds your Supabase connection string and the password in it is correct.");
     process.exit(1);
   });
