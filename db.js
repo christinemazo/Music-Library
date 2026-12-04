@@ -1,51 +1,63 @@
-// db.js - the database layer (MySQL).
+// db.js - the database layer (Supabase = PostgreSQL).
 // Every SQL statement of the music library lives in this file. server.js calls
 // these functions and never writes SQL itself.
-// It uses the "mysql2" package to talk to a MySQL (or MariaDB) server.
+// It uses the "pg" package to talk to the Postgres database that Supabase gives you.
 // Every function is async: it waits for the database to answer.
 
 const fs = require("fs");
 const path = require("path");
-const mysql = require("mysql2/promise");
+const { Pool } = require("pg");
 
-// ---------- Settings: change these to match YOUR MySQL ----------
-const settings = {
-  host: process.env.DB_HOST || "127.0.0.1",
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",   // XAMPP has no password by default; MySQL Installer asks you to set one
-  database: "music_library",                 // must match the name in schema.sql
-};
+// ---------- Settings ----------
+// Put your Supabase connection string in the DATABASE_URL environment variable.
+// Get it in the Supabase dashboard: click "Connect" > "Connection string" > "Session pooler".
+// It looks like: postgresql://postgres.xxxx:[YOUR-PASSWORD]@aws-0-xx.pooler.supabase.com:5432/postgres
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error("DATABASE_URL is not set. Copy your Supabase connection string into it (see README.md).");
+  process.exit(1);
+}
 
 // A pool keeps a few connections open and reuses them, which is faster than reconnecting for every query.
-const pool = mysql.createPool({ ...settings, waitForConnections: true, connectionLimit: 10 });
+// Supabase requires an encrypted (SSL) connection.
+const pool = new Pool({
+  connectionString,
+  ssl: { rejectUnauthorized: false },
+  max: 10,
+});
+// An idle connection can be dropped by the server; log it instead of crashing.
+pool.on("error", (err) => console.error("Database connection error:", err.message));
 
 // ---------- Set up tables ----------
 
-// Creates the database and tables by running schema.sql. server.js calls this once before starting.
+// Creates the tables by running schema.sql. server.js calls this once before starting.
+// (schema.sql only uses "IF NOT EXISTS", so existing data is never erased.)
 async function init() {
-  // multipleStatements lets one call run the whole schema.sql file.
-  // No "database" here because the database may not exist yet.
-  const { database, ...serverSettings } = settings;
-  const conn = await mysql.createConnection({ ...serverSettings, multipleStatements: true });
-  try {
-    await conn.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
-  } finally {
-    await conn.end();
-  }
+  await pool.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
 }
 
 // ---------- Helper ----------
 
 // Finds a row in a lookup table ("artists" or "genres") by name and returns its id.
 // If the name is not there yet, it is added first. An empty name returns null.
+// Names are compared ignoring upper/lower case ("Queen" = "queen").
 // ("table" only ever comes from our own code below, never from the user.)
 async function getOrCreateId(table, name) {
   if (!name) return null;
-  const [rows] = await pool.execute(`SELECT id FROM ${table} WHERE name = ?`, [name]);
+  const find = () => pool.query(`SELECT id FROM ${table} WHERE lower(name) = lower($1)`, [name]);
+
+  let { rows } = await find();
   if (rows.length > 0) return rows[0].id;
-  const [result] = await pool.execute(`INSERT INTO ${table} (name) VALUES (?)`, [name]);
-  return result.insertId;
+
+  // ON CONFLICT DO NOTHING: if someone added the same name a moment ago, we do not fail.
+  ({ rows } = await pool.query(
+    `INSERT INTO ${table} (name) VALUES ($1) ON CONFLICT (lower(name)) DO NOTHING RETURNING id`,
+    [name]
+  ));
+  if (rows.length > 0) return rows[0].id;
+
+  ({ rows } = await find()); // we lost the race, so read the row the other request created
+  return rows[0].id;
 }
 
 // The SELECT used whenever songs are shown. It joins the songs table with
@@ -58,35 +70,36 @@ const SONG_SELECT = `
     FROM songs s
     JOIN artists a      ON a.id = s.artist_id
     LEFT JOIN genres g  ON g.id = s.genre_id`;
-// (COALESCE: a song without a genre shows ''.  has_audio: 1 if an audio file was uploaded, otherwise 0.)
+// (COALESCE: a song without a genre shows ''.  has_audio: true if an audio file was uploaded, otherwise false.)
 
 // ---------- Users ----------
 
 // Looks up a user by username (used by login and sign up). Returns the whole row, or undefined.
+// Case-insensitive, like before: "Ana" and "ana" are the same account.
 async function findUserByName(username) {
-  const [rows] = await pool.execute("SELECT * FROM users WHERE username = ?", [username]);
+  const { rows } = await pool.query("SELECT * FROM users WHERE lower(username) = lower($1)", [username]);
   return rows[0];
 }
 
 // Looks up a user by id. Only returns safe fields, never the password hash.
 async function findUserById(id) {
-  const [rows] = await pool.execute("SELECT id, username FROM users WHERE id = ?", [id]);
+  const { rows } = await pool.query("SELECT id, username FROM users WHERE id = $1", [id]);
   return rows[0];
 }
 
 // Adds a new account and returns its new id.
 async function createUser(username, passwordHash) {
-  const [result] = await pool.execute(
-    "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+  const { rows } = await pool.query(
+    "INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id",
     [username, passwordHash]
   );
-  return result.insertId;
+  return rows[0].id;
 }
 
 // All accounts with how many songs each has. Never returns passwords.
 async function listUsers() {
-  const [rows] = await pool.execute(
-    `SELECT u.id, u.username, u.created_at, COUNT(s.id) AS songs
+  const { rows } = await pool.query(
+    `SELECT u.id, u.username, u.created_at, COUNT(s.id)::int AS songs
        FROM users u LEFT JOIN songs s ON s.user_id = u.id
       GROUP BY u.id, u.username, u.created_at
       ORDER BY u.id`
@@ -100,20 +113,21 @@ async function listUsers() {
 // "search" matches title, artist or album. "genre" ('' = all) filters by category.
 async function listSongs(userId, search, genre) {
   const q = `%${search}%`; // the % signs mean "contains" in a LIKE search
-  const [songs] = await pool.execute(
+  const { rows: songs } = await pool.query(
     `${SONG_SELECT}
-      WHERE s.user_id = ?
-        AND (s.title LIKE ? OR a.name LIKE ? OR s.album LIKE ?)
-        AND (? = '' OR g.name = ?)
+      WHERE s.user_id = $1
+        AND (s.title ILIKE $2 OR a.name ILIKE $2 OR s.album ILIKE $2)
+        AND ($3::text = '' OR g.name = $3::text)
       ORDER BY s.title, a.name`,
-    [userId, q, q, q, genre, genre]
+    [userId, q, genre]
   );
+  // (ILIKE = LIKE that ignores upper/lower case.)
 
   // The genres this user actually has, for the filter dropdown.
-  const [genreRows] = await pool.execute(
+  const { rows: genreRows } = await pool.query(
     `SELECT DISTINCT g.name
        FROM songs s JOIN genres g ON g.id = s.genre_id
-      WHERE s.user_id = ?
+      WHERE s.user_id = $1
       ORDER BY g.name`,
     [userId]
   );
@@ -121,59 +135,49 @@ async function listSongs(userId, search, genre) {
   return { songs, genres: genreRows.map((row) => row.name) };
 }
 
-// Report: every song A-Z by title, grouped by genre (songs with no genre go last).
-async function listReport(userId) {
-  const [rows] = await pool.execute(
-    `${SONG_SELECT}
-      WHERE s.user_id = ?
-      ORDER BY g.name IS NULL, g.name, s.title`,
-    [userId]
-  );
-  return rows;
-}
-
 // Adds a song and returns its new id.
-// Throws an error with code "ER_DUP_ENTRY" if this user already has the same title + artist.
+// Throws an error with code "23505" if this user already has the same title + artist.
 async function addSong(userId, s) {
   const artistId = await getOrCreateId("artists", s.artist);
   const genreId = await getOrCreateId("genres", s.genre);
-  const [result] = await pool.execute(
-    "INSERT INTO songs (user_id, artist_id, genre_id, title, album, file_name) VALUES (?, ?, ?, ?, ?, ?)",
+  const { rows } = await pool.query(
+    `INSERT INTO songs (user_id, artist_id, genre_id, title, album, file_name)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [userId, artistId, genreId, s.title, s.album, s.file_name]
   );
-  return result.insertId;
+  return rows[0].id;
 }
 
 // Changes a song's details. Returns true if the song was found.
-// Also throws "ER_DUP_ENTRY" if the new title + artist would duplicate another song.
+// Also throws "23505" if the new title + artist would duplicate another song.
 async function updateSong(userId, songId, s) {
   const artistId = await getOrCreateId("artists", s.artist);
   const genreId = await getOrCreateId("genres", s.genre);
-  const [result] = await pool.execute(
+  const result = await pool.query(
     `UPDATE songs
-        SET artist_id = ?, genre_id = ?, title = ?, album = ?, file_name = ?
-      WHERE id = ? AND user_id = ?`,
+        SET artist_id = $1, genre_id = $2, title = $3, album = $4, file_name = $5
+      WHERE id = $6 AND user_id = $7`,
     [artistId, genreId, s.title, s.album, s.file_name, songId, userId]
   );
-  return result.affectedRows > 0;
+  return result.rowCount > 0;
 }
 
 // Returns the stored audio file name ("" if none), or undefined if the song is not found.
 async function getAudioFile(userId, songId) {
-  const [rows] = await pool.execute("SELECT audio_file FROM songs WHERE id = ? AND user_id = ?", [songId, userId]);
+  const { rows } = await pool.query("SELECT audio_file FROM songs WHERE id = $1 AND user_id = $2", [songId, userId]);
   return rows.length ? rows[0].audio_file : undefined;
 }
 
 // Remembers which uploaded file belongs to a song.
 async function setAudioFile(userId, songId, storedName) {
-  await pool.execute("UPDATE songs SET audio_file = ? WHERE id = ? AND user_id = ?", [storedName, songId, userId]);
+  await pool.query("UPDATE songs SET audio_file = $1 WHERE id = $2 AND user_id = $3", [storedName, songId, userId]);
 }
 
 // Deletes a song. Returns { deleted, audioFile } so server.js can also remove the audio file from disk.
 async function deleteSong(userId, songId) {
   const audioFile = await getAudioFile(userId, songId);
-  const [result] = await pool.execute("DELETE FROM songs WHERE id = ? AND user_id = ?", [songId, userId]);
-  return { deleted: result.affectedRows > 0, audioFile: audioFile || "" };
+  const result = await pool.query("DELETE FROM songs WHERE id = $1 AND user_id = $2", [songId, userId]);
+  return { deleted: result.rowCount > 0, audioFile: audioFile || "" };
 }
 
 module.exports = {
@@ -183,7 +187,6 @@ module.exports = {
   createUser,
   listUsers,
   listSongs,
-  listReport,
   addSong,
   updateSong,
   getAudioFile,
