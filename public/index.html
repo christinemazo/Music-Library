@@ -18,14 +18,15 @@
   </div>
   <!-- Login and sign up share this form -->
   <form id="authForm">
-    <h2>Welcome</h2>
+    <h2 id="authTitle">Log in</h2>
     <label>Username <input id="username" autocomplete="username" placeholder="Enter your username"></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <label id="confirmLabel" hidden>Confirm password <input id="confirm" type="password" autocomplete="new-password" placeholder="Type it again"></label>
     <label class="show"><input id="showPass" type="checkbox"> Show password</label>
     <p id="authMsg" class="msg" role="alert"></p>
-    <button class="primary" value="login">Log in</button>
-    <p class="hint">New here? Fill in both boxes, then sign up.</p>
-    <button value="register">Sign up</button>
+    <button id="authBtn" class="primary">Log in</button>
+    <p id="authHint" class="hint">New here?</p>
+    <button id="switchBtn" type="button">Sign up</button>
   </form>
 </section>
 
@@ -101,6 +102,9 @@
 <!-- Player bar at the bottom -->
 <div id="player" class="player" hidden>
   <strong id="nowTitle"></strong>
+  <button id="prevBtn" type="button" title="Previous" aria-label="Previous"></button>
+  <button id="playBtn" type="button"></button>
+  <button id="nextBtn" type="button" title="Next" aria-label="Next"></button>
   <audio id="audio" controls></audio>
   <button id="modeBtn" type="button"></button>
   <button id="closePlayer">Close</button>

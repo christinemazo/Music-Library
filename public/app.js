@@ -35,22 +35,36 @@ function showApp(username) {
 }
 
 // The checkbox switches the password between hidden and visible.
-$("showPass").onchange = () => ($("password").type = $("showPass").checked ? "text" : "password");
+$("showPass").onchange = () =>
+  ($("password").type = $("confirm").type = $("showPass").checked ? "text" : "password");
 
-// The clicked button says whether to log in or sign up.
+// One form, two views: Log in or Sign up.
+let signingUp = false;
+function setAuthMode(signUp) {
+  signingUp = signUp;
+  $("authForm").reset();
+  $("password").type = $("confirm").type = "password";
+  $("authMsg").textContent = "";
+  $("confirmLabel").hidden = !signUp;
+  $("authTitle").textContent = $("authBtn").textContent = signUp ? "Sign up" : "Log in";
+  $("authHint").textContent = signUp ? "Already have an account?" : "New here?";
+  $("switchBtn").textContent = signUp ? "Log in" : "Sign up";
+}
+$("switchBtn").onclick = () => setAuthMode(!signingUp);
+
 $("authForm").onsubmit = async (e) => {
   e.preventDefault();
-  const action = e.submitter ? e.submitter.value : "login";
+  if (signingUp && $("password").value !== $("confirm").value) {
+    $("authMsg").textContent = "Passwords do not match.";
+    return;
+  }
   try {
-    const user = await api(`/api/${action}`, json("POST", { username: $("username").value, password: $("password").value }));
-    $("password").value = $("authMsg").textContent = "";
-    $("showPass").checked = false;
-    $("password").type = "password";
+    const user = await api(`/api/${signingUp ? "register" : "login"}`, json("POST", { username: $("username").value, password: $("password").value }));
+    setAuthMode(false); // clear the form for next time
     showApp(user.username);
   } catch (err) { $("authMsg").textContent = err.message; }
 };
 
-// Log out, then clear the player, form and playlists.
 $("logoutBtn").onclick = async () => {
   await api("/api/logout", { method: "POST" });
   closePlayer(); closeForm(); playlists = []; showAuth();
@@ -315,9 +329,12 @@ function setMode(name) {
 $("modeBtn").onclick = () => setMode(MODES[mode].next);
 setMode(mode);
 
-// When a song ends, pick the next one that has audio. ("Repeat one" never gets here.)
-$("audio").onended = () => {
-  const songs = queue.filter((s) => s.has_audio);
+// ---------- Previous and next ----------
+// Songs that have audio, from the list being played.
+const playable = () => queue.filter((s) => s.has_audio);
+
+function playNext() {
+  const songs = playable();
   let next;
   if (mode === "shuffle") {
     let left = songs.filter((s) => !played.has(s.id));
@@ -326,11 +343,40 @@ $("audio").onended = () => {
       left = songs.length > 1 ? songs.filter((s) => s.id !== playingId) : songs;
     }
     next = left[Math.floor(Math.random() * left.length)];
-  } else {
-    next = queue.slice(queue.findIndex((s) => s.id === playingId) + 1).find((s) => s.has_audio) || songs[0];
+  } else { // in order; after the last song, go back to the first
+    next = songs[(songs.findIndex((s) => s.id === playingId) + 1) % songs.length];
   }
   if (next) playSong(next);
-};
+}
+
+function playPrevious() {
+  const songs = playable();
+  const i = songs.findIndex((s) => s.id === playingId);
+  let previous = songs.at(i > 0 ? i - 1 : -1); // before the first song comes the last
+  if (mode === "shuffle") { // go back through the songs already played
+    const ids = [...played];
+    const id = ids[ids.indexOf(playingId) - 1];
+    previous = songs.find((s) => s.id === id) || songs[i]; // nothing earlier: restart this song
+  }
+  if (previous) playSong(previous);
+}
+
+$("prevBtn").innerHTML = svg('<path d="M19 4L8 12l11 8zM5 4v16"/>');
+$("nextBtn").innerHTML = svg('<path d="M5 4l11 8-11 8zM19 4v16"/>');
+$("prevBtn").onclick = playPrevious;
+
+// Our own play/pause button, placed between Previous and Next.
+function showPlayState() {
+  const paused = $("audio").paused;
+  $("playBtn").innerHTML = svg(paused ? '<path d="M7 4l13 8-13 8z"/>' : '<path d="M8 5v14M16 5v14"/>');
+  $("playBtn").title = $("playBtn").ariaLabel = paused ? "Play" : "Pause";
+}
+$("playBtn").onclick = () => ($("audio").paused ? $("audio").play() : $("audio").pause());
+$("audio").onplay = $("audio").onpause = showPlayState;
+showPlayState();
+$("nextBtn").onclick = playNext;
+// When a song ends, play the next one. ("Repeat one" never gets here.)
+$("audio").onended = playNext;
 
 // Stops the music and hides the player.
 function closePlayer() {

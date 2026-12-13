@@ -326,6 +326,9 @@ td:nth-child(6) {
 }
 
 /* Play mode button (shuffle / repeat) */
+#prevBtn,
+#playBtn,
+#nextBtn,
 #modeBtn {
   display: grid;
   place-items: center;
@@ -407,4 +410,22 @@ tbody tr {
 /* White text on the blue sidebar button in both modes */
 .nav.active:not(:hover) {
   color: #fff;
+}
+
+/* Small screens: the song title gets its own line in the player */
+@media (max-width: 700px) {
+  .player {
+    flex-wrap: wrap;
+  }
+  #nowTitle {
+    width: 100%;
+  }
+  body:has(#player:not([hidden])) {
+    padding-bottom: 130px;
+  }
+}
+
+/* Hide the built-in play button, because #playBtn does that job */
+.player audio::-webkit-media-controls-play-button {
+  display: none;
 }
