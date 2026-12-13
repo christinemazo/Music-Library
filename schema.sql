@@ -46,10 +46,28 @@ CREATE TABLE IF NOT EXISTS songs (
   audio_file VARCHAR(255) NOT NULL DEFAULT '',                     -- the name the audio is saved under in the uploads folder
   created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+-- How many times each song was played (also adds the column to an existing table).
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS play_count INT NOT NULL DEFAULT 0;
+
 -- NO DUPLICATES: one user cannot save the same title by the same artist twice.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_song ON songs (user_id, lower(title), artist_id);
 CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs (artist_id);
 CREATE INDEX IF NOT EXISTS idx_songs_genre  ON songs (genre_id);
+
+-- PLAYLISTS: each belongs to one user. playlist_songs says which songs are in it.
+CREATE TABLE IF NOT EXISTS playlists (
+  id      INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name    VARCHAR(100) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_playlists ON playlists (user_id, lower(name));
+CREATE TABLE IF NOT EXISTS playlist_songs (
+  playlist_id INT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  song_id     INT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  PRIMARY KEY (playlist_id, song_id)
+);
+ALTER TABLE playlists      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE playlist_songs ENABLE ROW LEVEL SECURITY;
 
 -- SECURITY (Supabase): every table in the "public" schema is reachable through
 -- Supabase's public web API. Turning on Row Level Security with NO policies blocks
