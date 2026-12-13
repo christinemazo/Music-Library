@@ -1,15 +1,18 @@
 /* style.css - dark layout: sidebar, top bar and content panel. */
+/* Padding and border are counted inside an element's size. */
 * {
   box-sizing: border-box;
 }
+/* Anything marked "hidden" is never shown. */
 [hidden] {
   display: none !important;
 }
+/* Page background, text color and font. */
 body {
   margin: 0;
   padding: 12px;
-  background: #0d0d0e;
-  color: #eee;
+  background: #000;
+  color: #e8f0ff;
   font:
     15px/1.5 system-ui,
     sans-serif;
@@ -23,8 +26,8 @@ h2 {
 
 /* Rounded panels */
 .box {
-  background: #1b1b1d;
-  border: 1px solid #3a3a3d;
+  background: #0a0a0b;
+  border: 1px solid #1d1d21;
   border-radius: 18px;
   padding: 18px;
 }
@@ -44,6 +47,7 @@ main {
 main section {
   flex: 1;
 }
+/* Sidebar: buttons stacked from top to bottom. */
 .side {
   display: flex;
   flex-direction: column;
@@ -55,12 +59,10 @@ main section {
 .nav {
   text-align: left;
 }
-.nav.active {
-  background: #3a3a3d;
-}
 #logoutBtn {
   margin-top: auto;
 }
+/* A row with items pushed to both ends. */
 .bar {
   display: flex;
   justify-content: space-between;
@@ -74,17 +76,18 @@ input,
 select {
   font: inherit;
   color: inherit;
-  background: #272729;
-  border: 1px solid #47474a;
+  background: #121214;
+  border: 1px solid #26262b;
   border-radius: 8px;
   padding: 8px 12px;
 }
 button {
   cursor: pointer;
 }
+/* Blue style for the main action buttons. */
 .primary {
-  background: #1976d2;
-  border-color: #1976d2;
+  background: #2563eb;
+  border-color: #2563eb;
   color: #fff;
 }
 input {
@@ -93,9 +96,10 @@ input {
 label {
   display: block;
   font-size: 0.85rem;
-  color: #aaa;
+  color: #8fa8d6;
   margin-bottom: 8px;
 }
+/* Red text for error messages. */
 .msg {
   color: #ff8080;
   min-height: 1.5em;
@@ -106,6 +110,7 @@ label {
 form h3 {
   margin: 16px 0 8px;
 }
+/* Form fields arrange themselves in columns. */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -113,12 +118,14 @@ form h3 {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
 }
 .filters select {
   max-width: 180px;
 }
+/* Lets a wide table scroll sideways. */
 .scroll {
   overflow-x: auto;
   margin-top: 14px;
@@ -132,20 +139,81 @@ th,
 td {
   text-align: left;
   padding: 10px 8px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid #1a1a1e;
 }
 tbody tr:hover {
-  background: #29292b;
+  background: #0f1b33;
 }
 
-/* Login box and player */
+/* Login card: blue cover on the left, form on the right */
 .auth {
-  max-width: 340px;
-  margin: 12vh auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 760px;
+  min-height: 460px;
+  margin: 10vh auto;
+  overflow: hidden;
+  background: #0a0a0b;
+  border: 1px solid #1d1d21;
+  border-radius: 22px;
+  box-shadow: 0 24px 70px rgba(37, 99, 235, 0.14);
 }
-.auth h1 {
-  margin-bottom: 14px;
+.cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+  text-align: center;
+  background: linear-gradient(160deg, #0b1736, #000 60%);
 }
+.cover h1 {
+  font-size: 1.6rem;
+  margin-top: 20px;
+}
+.cover p {
+  margin: 0;
+  color: #bfdbfe;
+}
+/* The vinyl record drawn with CSS only. */
+.record {
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #000 0 5px, #93c5fd 6px 28px, transparent 29px),
+    repeating-radial-gradient(circle, #05070d 0 4px, #16264d 5px 6px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  transition: transform 0.8s ease;
+}
+.cover:hover .record {
+  transform: rotate(180deg) scale(1.05);
+}
+#authForm {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 36px;
+}
+#authForm h2 {
+  font-size: 1.5rem;
+  margin-bottom: 20px;
+}
+#authForm input {
+  margin-top: 4px;
+  padding: 11px 14px;
+}
+#authForm button {
+  padding: 11px;
+}
+.hint {
+  margin: 18px 0 8px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #7d93bd;
+}
+/* Music player fixed to the bottom of the screen. */
 .player {
   position: fixed;
   left: 0;
@@ -155,8 +223,8 @@ tbody tr:hover {
   gap: 12px;
   align-items: center;
   padding: 10px 16px;
-  background: #1b1b1d;
-  border-top: 1px solid #3a3a3d;
+  background: #0a0a0b;
+  border-top: 1px solid #1d1d21;
 }
 .player audio {
   flex: 1;
@@ -175,7 +243,7 @@ body:has(#player:not([hidden])) .layout {
 #newPlaylist {
   width: 100%;
   padding: 18px;
-  color: #bbb;
+  color: #93c5fd;
   font-size: 1.05rem;
 }
 .playlist {
@@ -190,31 +258,41 @@ body:has(#player:not([hidden])) .layout {
   text-align: left;
 }
 .playlist:hover {
-  background: #29292b;
+  background: #0f1b33;
 }
+/* Square picture beside each playlist. */
 .tile {
   display: grid;
   place-items: center;
   width: 72px;
   height: 72px;
   border-radius: 16px;
-  background: linear-gradient(#ff7043, #e63200);
+  background: linear-gradient(135deg, #60a5fa, #1d4ed8);
   color: #fff;
   font-size: 2rem;
+  transition: transform 0.2s;
 }
 .playlist span:nth-child(2) {
   flex: 1;
 }
 .playlist small {
   display: block;
-  color: #888;
+  color: #7d93bd;
 }
 td select {
   max-width: 150px;
 }
 
-/* Small screens: sidebar moves to the top */
+/* Small screens: one-column login, sidebar moves to the top */
 @media (max-width: 700px) {
+  .auth {
+    grid-template-columns: 1fr;
+    margin: 0 auto;
+  }
+  .record {
+    width: 110px;
+    height: 110px;
+  }
   .layout {
     display: flex;
     flex-direction: column;
@@ -245,4 +323,77 @@ td:nth-child(6) {
 #modeBtn {
   display: grid;
   place-items: center;
+}
+
+/* ---------- Hover and focus effects ---------- */
+button,
+input,
+select {
+  transition: background-color 0.18s, border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+}
+button:hover:not(:disabled),
+select:hover {
+  background-color: #0f1b33;
+  border-color: #60a5fa;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
+  transform: translateY(-1px);
+}
+button.primary:hover:not(:disabled) {
+  background-color: #3b82f6;
+}
+.nav:hover:not(:disabled) {
+  transform: translateX(4px);
+}
+input:hover {
+  border-color: #3b82f6;
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+.nav.active {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+}
+tbody tr {
+  transition: background-color 0.18s;
+}
+.playlist:hover:not(:disabled) .tile {
+  transform: scale(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* Blue player (Chrome, Edge and Opera) */
+.player audio::-webkit-media-controls-enclosure {
+  background: #102a6b;
+  border-radius: 30px;
+}
+.player audio::-webkit-media-controls-panel {
+  background: #102a6b;
+}
+
+/* Show password checkbox */
+#authForm .show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+}
+#authForm .show input {
+  width: auto;
+  margin: 0;
+  accent-color: #2563eb;
+}
+
+/* Search box sits on the right of the sort row */
+#search {
+  max-width: 360px;
+  margin-left: auto;
 }
