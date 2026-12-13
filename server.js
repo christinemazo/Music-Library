@@ -47,7 +47,8 @@ function startSession(res, userId) {
 // ---------- Helpers ----------
 
 // Cleans a text value: turns it into a string, trims spaces, and limits the length.
-const clean = (v, max = 200) => String(v ?? "").trim().slice(0, max);
+// (Repeated spaces become one, so "My  Song" cannot slip past the no-duplicates rule.)
+const clean = (v, max = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 // True if a database error came from the "no duplicates" rule (UNIQUE) in schema.sql.
 // Postgres reports it with the error code 23505 (unique_violation).
@@ -75,13 +76,15 @@ function readBody(req) {
 }
 
 // Picks and cleans the song fields from a request body.
+// Title and artist are optional: blanks get a placeholder that can be changed later with Edit.
 function songFields(body) {
+  const file_name = clean(body.file_name, 255);
   return {
-    title: clean(body.title),
-    artist: clean(body.artist),
+    title: clean(body.title) || clean(file_name.replace(/\.[^.]+$/, "")) || "Untitled",
+    artist: clean(body.artist) || "Unknown Artist",
     album: clean(body.album),
     genre: clean(body.genre, 50),
-    file_name: clean(body.file_name, 255),
+    file_name,
   };
 }
 
@@ -269,6 +272,30 @@ async function handleApi(req, res, url) {
     return user ? send(res, 200, { username: user.username }) : send(res, 401, { error: "Not logged in." });
   }
 
+  // --- Playlists ---
+  if (route === "GET /api/playlists") return send(res, 200, await store.listPlaylists(userId));
+
+  if (route === "POST /api/playlists") {
+    const name = clean(body.name, 100);
+    if (!name) return send(res, 400, { error: "Playlist name is required." });
+    try {
+      return send(res, 201, { id: await store.createPlaylist(userId, name), name });
+    } catch (err) {
+      if (isDuplicate(err)) return send(res, 409, { error: "You already have a playlist with that name." });
+      throw err;
+    }
+  }
+
+  const listMatch = url.pathname.match(/^\/api\/playlists\/(\d+)(?:\/songs\/(\d+))?$/);
+  if (listMatch) {
+    const [, playlistId, songId] = listMatch;
+    if (songId && req.method === "PUT") await store.addToPlaylist(userId, playlistId, songId);
+    else if (songId && req.method === "DELETE") await store.removeFromPlaylist(userId, playlistId, songId);
+    else if (!songId && req.method === "DELETE") await store.deletePlaylist(userId, playlistId);
+    else return send(res, 404, { error: "Not found." });
+    return send(res, 200, { ok: true });
+  }
+
   // --- Songs ---
 
   // READ + SEARCH: list songs, optionally filtered by ?q=text and ?genre=name.
@@ -278,16 +305,26 @@ async function handleApi(req, res, url) {
     return send(res, 200, await store.listSongs(userId, search, genre));
   }
 
-  // CREATE: add a new song (title and artist are required, duplicates are refused).
+  // CREATE: add a new song (title and artist are optional, duplicates are refused).
   if (route === "POST /api/songs") {
     const s = songFields(body);
-    if (!s.title || !s.artist) return send(res, 400, { error: "Title and artist are required." });
-    try {
-      return send(res, 201, { id: await store.addSong(userId, s), ...s });
-    } catch (err) {
-      if (isDuplicate(err)) return send(res, 409, { error: DUPLICATE_MESSAGE });
-      throw err; // any other error becomes a 500 below
+    // "Untitled" songs are numbered so they are not refused as duplicates of each other.
+    for (let n = 2; ; n++) {
+      try {
+        return send(res, 201, { id: await store.addSong(userId, s), ...s });
+      } catch (err) {
+        if (!isDuplicate(err)) throw err; // any other error becomes a 500 below
+        if (!/^Untitled( \(\d+\))?$/.test(s.title) || n > 100) return send(res, 409, { error: DUPLICATE_MESSAGE });
+        s.title = `Untitled (${n})`;
+      }
     }
+  }
+
+  // Count one play of a song (for "Most played").
+  const playMatch = url.pathname.match(/^\/api\/songs\/(\d+)\/play$/);
+  if (playMatch && req.method === "POST") {
+    await store.countPlay(userId, Number(playMatch[1]));
+    return send(res, 200, { ok: true });
   }
 
   // Upload or replace the audio file of a song.
@@ -305,7 +342,6 @@ async function handleApi(req, res, url) {
   // UPDATE: edit a song's details.
   if (songMatch && req.method === "PUT") {
     const s = songFields(body);
-    if (!s.title || !s.artist) return send(res, 400, { error: "Title and artist are required." });
     const id = Number(songMatch[1]);
     try {
       return (await store.updateSong(userId, id, s))
@@ -333,7 +369,10 @@ async function handleApi(req, res, url) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname.startsWith("/api/")) {
-    handleApi(req, res, url).catch(() => send(res, 500, { error: "Server error." }));
+    handleApi(req, res, url).catch((err) => {
+      console.error(err); // shows the real cause in the terminal
+      send(res, 500, { error: "Server error." });
+    });
   } else {
     serveStatic(req, res, url.pathname);
   }
