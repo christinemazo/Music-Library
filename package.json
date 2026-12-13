@@ -7,8 +7,6 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.120.0",
     "pg": "^8.13.0"
   }
 }
