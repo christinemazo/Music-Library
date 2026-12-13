@@ -1,6 +1,6 @@
 # Personal Music Library (Web System) - Supabase version
 
-A record system with a graphical interface that runs in your browser. Users sign up, log in, and manage their own songs (title, artist, album, genre, audio file). Built with **Node.js + Supabase (PostgreSQL)**.
+A record system with a graphical interface that runs in your browser. Users sign up, log in, and manage their own songs (title, artist, album, genre, audio file) and playlists. Built with **Node.js + Supabase (PostgreSQL)**.
 
 ## Requirements
 
@@ -38,8 +38,11 @@ The tables are created automatically from `schema.sql` the first time you run it
 - **Sign up**, log in, log out (passwords are stored as salted hashes)
 - **Library tab:** add, edit and delete songs, upload audio, play songs in the player bar
 - **Search and filter:** search by title, artist or album, and filter by genre
+- **Sort:** by name, date added (newest first) or most played
+- **Play counts:** each time a song starts playing, its count goes up (used by "Most played")
+- **Playlists:** create and delete playlists, and add or remove songs. Every new account gets "Favorites", and "Recently Added" automatically shows songs from the last 7 days
 - **No duplicates:** the same title by the same artist cannot be saved twice
-- Each user only sees their own songs
+- Each user only sees their own songs and playlists
 
 ## Database design
 
@@ -48,7 +51,9 @@ The tables are created automatically from `schema.sql` the first time you run it
 | `users` | One row per account (unique username, password hash) |
 | `artists` | Each artist name stored once |
 | `genres` | Each genre name stored once (the category of a song) |
-| `songs` | One row per song, with `user_id`, `artist_id`, `genre_id` foreign keys. `UNIQUE (user_id, title, artist_id)` blocks duplicates |
+| `songs` | One row per song, with `user_id`, `artist_id`, `genre_id` foreign keys and a `play_count`. `UNIQUE (user_id, title, artist_id)` blocks duplicates |
+| `playlists` | One row per playlist, with a `user_id` foreign key. Names are unique for each user |
+| `playlist_songs` | Links songs to playlists (`playlist_id`, `song_id`) |
 
 ## Files
 

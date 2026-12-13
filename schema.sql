@@ -3,11 +3,13 @@
 -- db.js runs this file every time the server starts. "IF NOT EXISTS" means the
 -- tables are only created once and existing data is never erased.
 --
--- Layout (4 tables):
+-- Layout (6 tables):
 --   users   : one row per account
 --   artists : each artist name is stored ONCE
 --   genres  : each genre name is stored ONCE (this is the "category" of a song)
 --   songs   : one row per song, pointing to its user, artist and genre by id
+--   playlists      : one row per playlist, owned by a user
+--   playlist_songs : one row per song inside a playlist
 --
 
 -- USERS: the people who can log in.
