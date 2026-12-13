@@ -65,7 +65,7 @@ async function getOrCreateId(table, name) {
 const SONG_SELECT = `
   SELECT s.id, s.title, a.name AS artist, s.album,
          COALESCE(g.name, '') AS genre,
-         s.file_name,
+         s.file_name, s.created_at, s.play_count,
          s.audio_file <> '' AS has_audio
     FROM songs s
     JOIN artists a      ON a.id = s.artist_id
@@ -173,6 +173,11 @@ async function setAudioFile(userId, songId, storedName) {
   await pool.query("UPDATE songs SET audio_file = $1 WHERE id = $2 AND user_id = $3", [storedName, songId, userId]);
 }
 
+// Adds 1 to a song's play count.
+async function countPlay(userId, songId) {
+  await pool.query("UPDATE songs SET play_count = play_count + 1 WHERE id = $1 AND user_id = $2", [songId, userId]);
+}
+
 // Deletes a song. Returns { deleted, audioFile } so server.js can also remove the audio file from disk.
 async function deleteSong(userId, songId) {
   const audioFile = await getAudioFile(userId, songId);
@@ -180,7 +185,58 @@ async function deleteSong(userId, songId) {
   return { deleted: result.rowCount > 0, audioFile: audioFile || "" };
 }
 
+// ---------- Playlists ----------
+
+// This user's playlists, each with the ids of its songs.
+async function listPlaylists(userId) {
+  const { rows } = await pool.query(
+    `SELECT p.id, p.name,
+            COALESCE(array_agg(ps.song_id) FILTER (WHERE ps.song_id IS NOT NULL), '{}') AS song_ids
+       FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlist_id = p.id
+      WHERE p.user_id = $1
+      GROUP BY p.id, p.name
+      ORDER BY p.id`,
+    [userId]
+  );
+  return rows;
+}
+
+// Throws "23505" if this user already has a playlist with that name.
+async function createPlaylist(userId, name) {
+  const { rows } = await pool.query("INSERT INTO playlists (user_id, name) VALUES ($1, $2) RETURNING id", [userId, name]);
+  return rows[0].id;
+}
+
+async function deletePlaylist(userId, playlistId) {
+  await pool.query("DELETE FROM playlists WHERE id = $1 AND user_id = $2", [playlistId, userId]);
+}
+
+// Only works if both the playlist and the song belong to this user.
+async function addToPlaylist(userId, playlistId, songId) {
+  await pool.query(
+    `INSERT INTO playlist_songs (playlist_id, song_id)
+     SELECT p.id, s.id FROM playlists p JOIN songs s ON s.user_id = p.user_id
+      WHERE p.id = $1 AND s.id = $2 AND p.user_id = $3
+     ON CONFLICT DO NOTHING`,
+    [playlistId, songId, userId]
+  );
+}
+
+async function removeFromPlaylist(userId, playlistId, songId) {
+  await pool.query(
+    `DELETE FROM playlist_songs
+      WHERE playlist_id = $1 AND song_id = $2
+        AND playlist_id IN (SELECT id FROM playlists WHERE user_id = $3)`,
+    [playlistId, songId, userId]
+  );
+}
+
 module.exports = {
+  listPlaylists,
+  createPlaylist,
+  deletePlaylist,
+  addToPlaylist,
+  removeFromPlaylist,
   init,
   findUserByName,
   findUserById,
@@ -192,4 +248,5 @@ module.exports = {
   getAudioFile,
   setAudioFile,
   deleteSong,
+  countPlay,
 };
