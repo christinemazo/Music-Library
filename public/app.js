@@ -341,5 +341,15 @@ function closePlayer() {
 }
 $("closePlayer").onclick = closePlayer;
 
+// ---------- Light / dark mode ----------
+// The choice is saved in the browser, so it stays after a refresh.
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+  $("themeBtn").textContent = theme === "light" ? "☾ Dark mode" : "☀ Light mode";
+}
+$("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+setTheme(localStorage.getItem("theme") || "dark");
+
 // On page load: stay logged in if the session is still valid.
 api("/api/me").then((u) => showApp(u.username)).catch(showAuth);
