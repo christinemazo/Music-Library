@@ -37,7 +37,7 @@ The tables are created automatically from `schema.sql` the first time you run it
 
 - **Sign up**, log in, log out (passwords are stored as salted hashes)
 - **Library tab:** add, edit and delete songs, upload audio, play songs in the player bar
-- **Search tab:** search by title, artist or album, and filter by genre
+- **Search and filter:** search by title, artist or album, and filter by genre
 - **No duplicates:** the same title by the same artist cannot be saved twice
 - Each user only sees their own songs
 
