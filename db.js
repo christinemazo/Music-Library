@@ -96,17 +96,6 @@ async function createUser(username, passwordHash) {
   return rows[0].id;
 }
 
-// All accounts with how many songs each has. Never returns passwords.
-async function listUsers() {
-  const { rows } = await pool.query(
-    `SELECT u.id, u.username, u.created_at, COUNT(s.id)::int AS songs
-       FROM users u LEFT JOIN songs s ON s.user_id = u.id
-      GROUP BY u.id, u.username, u.created_at
-      ORDER BY u.id`
-  );
-  return rows;
-}
-
 // ---------- Songs (every function only touches ONE user's songs) ----------
 
 // Returns this user's songs, A-Z by title, plus the list of genres they use.
@@ -207,6 +196,7 @@ async function createPlaylist(userId, name) {
   return rows[0].id;
 }
 
+// Deletes a playlist, only if it belongs to this user.
 async function deletePlaylist(userId, playlistId) {
   await pool.query("DELETE FROM playlists WHERE id = $1 AND user_id = $2", [playlistId, userId]);
 }
@@ -222,6 +212,7 @@ async function addToPlaylist(userId, playlistId, songId) {
   );
 }
 
+// Takes a song out of a playlist. The song stays in the library.
 async function removeFromPlaylist(userId, playlistId, songId) {
   await pool.query(
     `DELETE FROM playlist_songs
@@ -231,6 +222,7 @@ async function removeFromPlaylist(userId, playlistId, songId) {
   );
 }
 
+// Functions that server.js is allowed to use.
 module.exports = {
   listPlaylists,
   createPlaylist,
@@ -241,7 +233,6 @@ module.exports = {
   findUserByName,
   findUserById,
   createUser,
-  listUsers,
   listSongs,
   addSong,
   updateSong,
