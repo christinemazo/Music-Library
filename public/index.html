@@ -10,29 +10,38 @@
 <body>
 
 <!-- SCREEN 1: Log in / Sign up -->
-<section id="authView" class="auth box" hidden>
-  <h1>My Music Library</h1>
+<section id="authView" class="auth" hidden>
+  <div class="cover">
+    <div class="record" aria-hidden="true"></div>
+    <h1>My Music Library</h1>
+    <p>Your songs and playlists in one place.</p>
+  </div>
+  <!-- Login and sign up share this form -->
   <form id="authForm">
-    <label>Username <input id="username" autocomplete="username"></label>
-    <label>Password <input id="password" type="password" autocomplete="current-password"></label>
+    <h2>Welcome</h2>
+    <label>Username <input id="username" autocomplete="username" placeholder="Enter your username"></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <label class="show"><input id="showPass" type="checkbox"> Show password</label>
     <p id="authMsg" class="msg" role="alert"></p>
     <button class="primary" value="login">Log in</button>
+    <p class="hint">New here? Fill in both boxes, then sign up.</p>
     <button value="register">Sign up</button>
   </form>
 </section>
 
 <!-- SCREEN 2: sidebar on the left, top bar and content on the right -->
 <div id="appView" class="layout" hidden>
+  <!-- Sidebar navigation -->
   <aside class="box side">
     <h2>MusicLib</h2>
     <button class="nav" data-tab="library">Library</button>
-    <button class="nav" data-tab="search">Search</button>
     <button class="nav" data-tab="playlists">Playlists</button>
     <button id="logoutBtn">Log out</button>
   </aside>
 
+  <!-- Main area: page title and content -->
   <main>
-    <header class="box bar"><h1 id="pageTitle"></h1><span id="who"></span></header>
+    <header class="box bar"><h1 id="pageTitle"></h1></header>
 
     <section class="box">
       <!-- Playlists page -->
@@ -64,22 +73,19 @@
         <button id="cancelBtn" type="button">Cancel</button>
       </form>
 
-      <!-- Sorting (both pages) -->
+      <!-- Sort, genre filter and search -->
       <div class="filters">
         <select id="sortBy" aria-label="Sort by">
-          <option value="name">Sort: Name (A-Z)</option>
+          <option value="name">Sort: Name </option>
           <option value="date">Sort: Date added (newest)</option>
           <option value="plays">Sort: Most played</option>
         </select>
-      </div>
-
-      <!-- Search box and genre filter (Search page only) -->
-      <div id="filters" class="filters" hidden>
-        <input id="search" type="search" placeholder="Search by title, artist or album" aria-label="Search">
         <select id="genreFilter" aria-label="Genre"><option value="">All genres</option></select>
+        <input id="search" type="search" placeholder="Search by title, artist or album" aria-label="Search">
       </div>
 
       <div class="scroll">
+        <!-- app.js fills the rows of this table -->
         <table>
           <thead><tr><th>Play</th><th>Title</th><th>Artist</th><th>Album</th><th>Genre</th><th>Added</th><th></th></tr></thead>
           <tbody id="songRows"></tbody>
@@ -99,6 +105,7 @@
   <button id="closePlayer">Close</button>
 </div>
 
+<!-- Loaded last so the elements above already exist -->
 <script src="app.js"></script>
 </body>
 </html>
