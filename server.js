@@ -28,14 +28,13 @@ function checkPassword(password, stored) {
 // ---------- Sessions (kept in memory; cleared when the server restarts) ----------
 // A session remembers who is logged in. The browser keeps a random token in a
 // cookie, and this Map connects that token to a user id.
+// Map = a list of key and value pairs.
 const sessions = new Map(); // token -> userId
 
-// Reads the cookie of a request and returns the logged-in user's id (or undefined).
-function getUserId(req) {
-  const cookie = req.headers.cookie || "";
-  const match = cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("sid="));
-  return match ? sessions.get(match.slice(4)) : undefined;
-}
+// Reads the session token from the cookie, and the user id that belongs to it.
+// "?.[1]" gives undefined instead of an error when there is no cookie.
+const getToken = (req) => /(?:^|;\s*)sid=([^;]+)/.exec(req.headers.cookie || "")?.[1];
+const getUserId = (req) => sessions.get(getToken(req));
 
 // Logs a user in: creates a random token, remembers it, and sends it to the browser as a cookie.
 function startSession(res, userId) {
@@ -59,6 +58,16 @@ const DUPLICATE_MESSAGE = "That song (same title and artist) is already in your 
 function send(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(data));
+}
+
+// Runs a database change; a "no duplicates" error becomes a 409 answer with this message.
+async function orConflict(res, message, action) {
+  try {
+    return await action();
+  } catch (err) {
+    if (!isDuplicate(err)) throw err;
+    send(res, 409, { error: message });
+  }
 }
 
 // Reads the JSON body of a request (used by sign up, login, add song, edit song).
@@ -241,7 +250,9 @@ async function handleApi(req, res, url) {
     if (username.length < 3) return send(res, 400, { error: "Username must be at least 3 characters." });
     if (password.length < 6) return send(res, 400, { error: "Password must be at least 6 characters." });
     if (await store.findUserByName(username)) return send(res, 409, { error: "That username is taken." });
-    startSession(res, await store.createUser(username, hashPassword(password)));
+    const newId = await store.createUser(username, hashPassword(password));
+    await store.createPlaylist(newId, "Favorites"); // everyone gets one
+    startSession(res, newId);
     return send(res, 201, { username });
   }
 
@@ -256,8 +267,7 @@ async function handleApi(req, res, url) {
 
   // LOG OUT: forget the session and clear the cookie.
   if (route === "POST /api/logout") {
-    const m = (req.headers.cookie || "").match(/sid=([a-f0-9]+)/);
-    if (m) sessions.delete(m[1]);
+    sessions.delete(getToken(req));
     res.setHeader("Set-Cookie", "sid=; HttpOnly; Path=/; Max-Age=0");
     return send(res, 200, { ok: true });
   }
@@ -278,14 +288,11 @@ async function handleApi(req, res, url) {
   if (route === "POST /api/playlists") {
     const name = clean(body.name, 100);
     if (!name) return send(res, 400, { error: "Playlist name is required." });
-    try {
-      return send(res, 201, { id: await store.createPlaylist(userId, name), name });
-    } catch (err) {
-      if (isDuplicate(err)) return send(res, 409, { error: "You already have a playlist with that name." });
-      throw err;
-    }
+    return orConflict(res, "You already have a playlist with that name.", async () =>
+      send(res, 201, { id: await store.createPlaylist(userId, name), name }));
   }
 
+  // Matches /api/playlists/ID and /api/playlists/ID/songs/ID.
   const listMatch = url.pathname.match(/^\/api\/playlists\/(\d+)(?:\/songs\/(\d+))?$/);
   if (listMatch) {
     const [, playlistId, songId] = listMatch;
@@ -337,20 +344,17 @@ async function handleApi(req, res, url) {
     return streamAudio(req, res, stored);
   }
 
+  // Matches /api/songs/ID (used by edit and delete).
   const songMatch = url.pathname.match(/^\/api\/songs\/(\d+)$/);
 
   // UPDATE: edit a song's details.
   if (songMatch && req.method === "PUT") {
     const s = songFields(body);
     const id = Number(songMatch[1]);
-    try {
-      return (await store.updateSong(userId, id, s))
+    return orConflict(res, DUPLICATE_MESSAGE, async () =>
+      (await store.updateSong(userId, id, s))
         ? send(res, 200, { id, ...s })
-        : send(res, 404, { error: "Song not found." });
-    } catch (err) {
-      if (isDuplicate(err)) return send(res, 409, { error: DUPLICATE_MESSAGE });
-      throw err;
-    }
+        : send(res, 404, { error: "Song not found." }));
   }
 
   // DELETE: remove a song and its audio file.
@@ -366,6 +370,7 @@ async function handleApi(req, res, url) {
 
 // ---------- Server ----------
 // Requests starting with /api/ go to handleApi; everything else is a page file.
+// Creates the web server.
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname.startsWith("/api/")) {
@@ -379,6 +384,7 @@ const server = http.createServer((req, res) => {
 });
 
 // Set up the database first (creates the tables if needed), then start listening.
+// Use the PORT setting if there is one, otherwise 3000.
 const PORT = process.env.PORT || 3000;
 store
   .init()
