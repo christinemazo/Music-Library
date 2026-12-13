@@ -1,11 +1,13 @@
 // app.js - what the page does in the browser. It asks server.js for data and draws it.
 
+// Shortcut: $("name") finds the element with that id.
 const $ = (id) => document.getElementById(id);
-let tab = "library";  // "library", "search", "playlists" (the list) or "playlist" (one of them)
+let tab = "library";  // "library", "playlists" (the list) or "playlist" (one of them)
 let playlists = [];   // [{ id, name, song_ids }]
 let playlistId = null; // the playlist being viewed
 let shown = [];       // songs in the table right now
 let queue = [];       // songs the player goes through
+let userName = "";      // the logged-in user, for the page title
 let editingId = null; // id of the song being edited (null = adding a new one)
 let playingId = null; // id of the song in the player
 
@@ -16,18 +18,24 @@ async function api(url, options = {}) {
   if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong."), { status: res.status });
   return data;
 }
+// Builds the request options for sending JSON data.
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /* ---------- Login ---------- */
 
+// Shows the login screen and hides the app.
 function showAuth() { $("authView").hidden = false; $("appView").hidden = true; }
 
+// Shows the app after login and opens the Library.
 function showApp(username) {
-  $("who").textContent = username;
+  userName = username;
   $("authView").hidden = true;
   $("appView").hidden = false;
   showTab("library");
 }
+
+// The checkbox switches the password between hidden and visible.
+$("showPass").onchange = () => ($("password").type = $("showPass").checked ? "text" : "password");
 
 // The clicked button says whether to log in or sign up.
 $("authForm").onsubmit = async (e) => {
@@ -36,10 +44,13 @@ $("authForm").onsubmit = async (e) => {
   try {
     const user = await api(`/api/${action}`, json("POST", { username: $("username").value, password: $("password").value }));
     $("password").value = $("authMsg").textContent = "";
+    $("showPass").checked = false;
+    $("password").type = "password";
     showApp(user.username);
   } catch (err) { $("authMsg").textContent = err.message; }
 };
 
+// Log out, then clear the player, form and playlists.
 $("logoutBtn").onclick = async () => {
   await api("/api/logout", { method: "POST" });
   closePlayer(); closeForm(); playlists = []; showAuth();
@@ -47,10 +58,11 @@ $("logoutBtn").onclick = async () => {
 
 /* ---------- Pages and song list ---------- */
 
+// Switches pages: highlights the sidebar button and shows the right parts.
 function showTab(name) {
   tab = name;
   document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === (name === "playlist" ? "playlists" : name)));
-  $("filters").hidden = name !== "search";
+  $("search").value = $("genreFilter").value = ""; // each page starts unfiltered
   $("addBtn").hidden = name !== "library"; // songs can only be added in the Library
   $("playlistPage").hidden = name !== "playlists";
   $("songPage").hidden = name === "playlists";
@@ -65,13 +77,13 @@ const SORTS = {
   date: (a, b) => new Date(b.created_at) - new Date(a.created_at),
   plays: (a, b) => b.play_count - a.play_count || a.title.localeCompare(b.title),
 };
+// Redraw when the sort choice changes.
 $("sortBy").onchange = () => refresh();
 
 // Gets the songs, sorts them and draws the table.
 async function refresh() {
-  const searching = tab === "search";
-  const q = searching ? $("search").value : "";
-  const genre = searching ? $("genreFilter").value : "";
+  const q = $("search").value;
+  const genre = $("genreFilter").value;
   try {
     const data = await api(`/api/songs?q=${encodeURIComponent(q)}&genre=${encodeURIComponent(genre)}`);
 
@@ -83,11 +95,6 @@ async function refresh() {
     data.songs.sort(SORTS[$("sortBy").value]);
 
     playlists = await api("/api/playlists");
-    // Everyone gets a "Favorites" playlist.
-    if (!playlists.some((p) => p.name === "Favorites")) {
-      await api("/api/playlists", json("POST", { name: "Favorites" })).catch(() => {});
-      playlists = await api("/api/playlists");
-    }
     // "Recently Added" is automatic: songs added in the last 7 days.
     const week = 7 * 24 * 60 * 60 * 1000;
     const recent = { id: "recent", name: "Recently Added",
@@ -99,12 +106,12 @@ async function refresh() {
 
     $("playlists").replaceChildren(...all.map(makePlaylist));
     $("pageTitle").textContent = current ? current.name
-      : tab === "playlists" ? "Playlists" : searching ? "Search" : "Library";
+      : tab === "playlists" ? "Playlists" : `${userName}’s Library`;
     $("deletePlaylist").hidden = !current || current === recent || current.name === "Favorites";
     $("songRows").replaceChildren(...shown.map(makeRow));
     $("empty").hidden = shown.length > 0;
-    $("empty").textContent = current ? "No songs here yet. In Library, use “Add to playlist” on a song."
-      : q || genre ? "No songs match your search." : "No songs yet. Click “+ Add song”.";
+    $("empty").textContent = q || genre ? "No songs match your search."
+      : current ? "No songs here yet. In Library, use “Add to playlist” on a song." : "No songs yet. Click “+ Add song”.";
   } catch (err) {
     if (err.status === 401) return showAuth();
     $("empty").hidden = false; // show the problem instead of failing silently
@@ -112,6 +119,7 @@ async function refresh() {
   }
 }
 
+// Small helper that creates a button with a click action.
 function makeButton(text, onClick) {
   return Object.assign(document.createElement("button"), { textContent: text, onclick: onClick });
 }
@@ -134,8 +142,10 @@ function makePlaylist(p) {
 // Builds one table row. textContent keeps song names safe from HTML injection.
 function makeRow(s) {
   const tr = document.createElement("tr");
+  // Play button (starts a new queue), or "No audio" if nothing was uploaded.
   const play = s.has_audio ? makeButton("▶", () => { queue = shown; played.clear(); playSong(s); }) : "No audio";
   if (s.has_audio) play.ariaLabel = `Play ${s.title}`;
+  // Inside your own playlist show "Remove", otherwise Edit, Delete and Add to playlist.
   const actions = document.createElement("span");
   if (tab === "playlist" && playlistId !== "recent") {
     actions.append(makeButton("Remove", () => changePlaylist(`/api/playlists/${playlistId}/songs/${s.id}`, "DELETE")));
@@ -147,6 +157,7 @@ function makeRow(s) {
     add.onchange = () => changePlaylist(`/api/playlists/${add.value}/songs/${s.id}`, "PUT");
     actions.append(makeButton("Edit", () => openForm(s)), " ", makeButton("Delete", () => removeSong(s)), " ", add);
   }
+  // Put each value into its own table cell.
   const added = new Date(s.created_at).toLocaleDateString();
   [play, s.title, s.artist, s.album, s.genre, added, actions].forEach((value) => tr.insertCell().append(value));
   return tr;
@@ -162,11 +173,13 @@ async function changePlaylist(url, method, body) {
   refresh();
 }
 
+// Ask for a name, then create the playlist.
 $("newPlaylist").onclick = () => {
   const name = prompt("Playlist name:");
   if (name && name.trim()) changePlaylist("/api/playlists", "POST", { name });
 };
 
+// Confirm first, then delete the playlist being viewed.
 $("deletePlaylist").onclick = () => {
   if (!confirm("Delete this playlist? The songs stay in your library.")) return;
   const id = playlistId;
@@ -181,21 +194,23 @@ function openForm(song) {
   $("songForm").reset();
   $("songForm").dataset.fileName = song ? song.file_name : "";
   editingId = song ? song.id : null;
-  $("fTitle").value = song ? song.title : "";
-  $("fArtist").value = song ? song.artist : "";
-  $("fAlbum").value = song ? song.album : "";
-  $("fGenre").value = song ? song.genre : "";
   $("formTitle").textContent = song ? "Edit song" : "Add a song";
   $("songMsg").textContent = "";
   // The heading and text fields are for editing only; adding just needs the audio file.
   $("formTitle").hidden = !song;
-  ["fTitle", "fArtist", "fAlbum", "fGenre"].forEach((id) => ($(id).parentElement.hidden = !song));
+  ["Title", "Artist", "Album", "Genre"].forEach((name) => {
+    const input = $(`f${name}`);
+    input.value = song ? song[name.toLowerCase()] : "";
+    input.parentElement.hidden = !song;
+  });
   $("songForm").hidden = false;
   $(song ? "fTitle" : "fAudio").focus();
 }
 
+// Hides the form and forgets which song was being edited.
 function closeForm() { editingId = null; $("songForm").hidden = true; }
 
+// "+ Add song" opens an empty form, "Cancel" closes it.
 $("addBtn").onclick = () => openForm();
 $("cancelBtn").onclick = closeForm;
 
@@ -235,6 +250,7 @@ $("songForm").onsubmit = async (e) => {
   refresh();
 };
 
+// Deletes a song after the user confirms.
 async function removeSong(s) {
   if (!confirm(`Delete "${s.title}" by ${s.artist}?`)) return;
   try {
@@ -251,6 +267,7 @@ let timer; // wait 200 ms after typing before searching
 $("search").oninput = () => { clearTimeout(timer); timer = setTimeout(refresh, 200); };
 $("genreFilter").onchange = refresh;
 
+// Loads a song into the player and starts it.
 function playSong(s) {
   playingId = s.id;
   played.add(s.id);
@@ -275,6 +292,7 @@ $("audio").onerror = async () => {
 
 // ---------- Play mode: one button, like a phone music player ----------
 // Each click switches: repeat all -> shuffle -> repeat one.
+// Draws the icons used by the play mode button.
 const svg = (paths) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const REPEAT = '<path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>';
 const MODES = {
@@ -285,6 +303,7 @@ const MODES = {
 let mode = "all";
 const played = new Set(); // ids already played, so shuffle does not repeat them
 
+// Applies the chosen play mode and updates the button.
 function setMode(name) {
   mode = name;
   played.clear();
@@ -313,6 +332,7 @@ $("audio").onended = () => {
   if (next) playSong(next);
 };
 
+// Stops the music and hides the player.
 function closePlayer() {
   $("audio").pause();
   $("audio").removeAttribute("src");
