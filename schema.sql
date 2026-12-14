@@ -14,7 +14,7 @@
 
 -- USERS: the people who can log in.
 CREATE TABLE IF NOT EXISTS users (
-  id            INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- unique number for each user
+  id            SERIAL PRIMARY KEY,                             -- unique number for each user
   username      VARCHAR(40)  NOT NULL,
   password_hash VARCHAR(255) NOT NULL,                          -- the password is never stored, only its hash
   created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()             -- when the account was made
